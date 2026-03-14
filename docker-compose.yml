@@ -1,0 +1,63 @@
+services:
+  voice:
+    build: .
+    container_name: goolem-voice
+    restart: unless-stopped
+    ports:
+      - "8002:8002"
+    environment:
+      - VOICE_SENSES_URL=http://senses:8001
+      - VOICE_OLLAMA_URL=http://ollama:11434
+      - VOICE_OLLAMA_MODEL=gemma3:4b
+      - VOICE_SEARCH_ENABLED=1
+      - VOICE_SEARXNG_URL=http://searxng:8888
+      - VOICE_HA_ENABLED=0
+    volumes:
+      - ./data/voice:/data/voice
+      - ./data/memory:/data/memory:ro
+      - ./data/digest:/data/digest:ro
+    depends_on:
+      - senses
+      - ollama
+
+  # Perception layer — STT, TTS, Vision, Face Recognition (CPU)
+  # See: https://github.com/GOOLEMLABS/goolem-senses
+  senses:
+    image: ghcr.io/goolemlabs/goolem-senses:latest
+    container_name: goolem-senses
+    restart: unless-stopped
+    ports:
+      - "8001:8001"
+    environment:
+      - SENSES_WHISPER_MODEL=small
+      - SENSES_WHISPER_DEVICE=cpu
+      - SENSES_WHISPER_COMPUTE=int8
+    volumes:
+      - ./data/senses/faces:/data/faces
+
+  # LLM inference via Ollama
+  ollama:
+    image: ollama/ollama:latest
+    container_name: goolem-brain
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ./data/models:/root/.ollama
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+
+  # Web search (optional)
+  searxng:
+    image: searxng/searxng:latest
+    container_name: goolem-search
+    restart: unless-stopped
+    ports:
+      - "8888:8888"
+    environment:
+      - SEARXNG_BASE_URL=http://localhost:8888
